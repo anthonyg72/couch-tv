@@ -218,6 +218,7 @@ ROKU = {
     "foxtel-go": {"ids": [], "names": ["Foxtel Go", "Foxtel"]},
 }
 
+APPS.extend(__import__("custom_apps").APPS)   # this fork's own apps (bridge/custom_apps.py)
 BY_ID = {a["id"]: a for a in APPS}
 TIZEN_TO_PACKAGE = {tid: BY_ID[aid]["package"] for aid, t in TIZEN.items()
                     for tid in t["ids"] + ([t["app"]] if t.get("app") else [])}

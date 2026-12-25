@@ -8,6 +8,34 @@
 
 Remotes: `upstream` = Seagey/couch-tv, `origin` = this fork.
 
+## What this fork adds
+
+All in `bridge/custom_apps.py` (tests: `tests/test_custom_apps.py`). The only upstream files touched
+are `bridge/apps.py` (one line adds the apps) and `bridge/server.py` (two lines wire the module, four
+call it at the top of `play()`). Both flows need the bridge's ADB link to an Android TV, and step
+aside for kid profiles.
+
+- **Stremio** (`com.stremio.one`): "play <film or show>" opens it in Stremio by its IMDb id
+  (`stremio:///detail/movie/<id>/<id>`, or `.../series/<id>/<id>:<season>:<episode>`), waits for the
+  add-ons' streams, prefers a cached debrid stream (`[RD+]`), presses OK and checks the media session
+  turned PLAYING. A show with no episode named opens its page. About 8 to 10 s on a Google TV Streamer.
+- **Seasons4U** (`com.android.s4u`, no deep links): "play the Eagles game", "Texans vs Eagles" or just
+  "Eagles" opens it and moves to the game with the D-pad (touch taps do nothing in it): the card if it
+  is on screen, else Slate, NFL, the game's card; then WATCH, checked by its player screen coming up.
+  About 10 to 15 s, up to about 45 s when it has to walk the whole Slate.
+
+Settings, all optional, in `config.json`:
+
+```json
+"custom": {
+  "stremio": {"mode": "always", "quality": ["4k", "1080p"], "addon": "Torrentio RD"},
+  "seasons4u": {"feed": "US IP"}
+}
+```
+
+`mode`: `always` (default: Stremio first for every film and show unless another app is named),
+`fallback` (only when no app on the TV has it) or `named` (only "on Stremio").
+
 ## Syncing with upstream
 
 `fork/sync-upstream.sh` does it, and a T3 Code scheduled task runs it every day. It speaks up only
