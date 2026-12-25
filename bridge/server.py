@@ -1131,9 +1131,13 @@ async def play(title, season=None, episode=None, service=None, who=None, resume=
     if adb_lost:
         _retry_adb_soon()   # so the next play uses adb again once the link is back
     await installed_packages(wait=not adb_lost)
+    if (mine := await custom_apps.before_find(title, season, episode, service, who)):
+        return mine
     best, _ = await finder.find(title)
     if not best or (exact and not (same or finder.same_title)(best["title"], title)):
         raise ApiError(404, f"could not find {title}", key="err_title_not_found", vars={"title": title})
+    if (mine := await custom_apps.after_find(best, season, episode, service, who)):
+        return mine
     providers = best["providers"]
     ep_info = None
     if season and best["type"] == "tv":
@@ -2442,6 +2446,8 @@ import agentic  # noqa: E402  (the ask's eyes, installs, inputs, off after this 
 import sys as _sys  # noqa: E402
 
 agentic.S = _sys.modules[__name__]
+import custom_apps  # noqa: E402  (this fork's own apps)
+custom_apps.S = agentic.S
 
 
 async def recs_refresh_soon():
