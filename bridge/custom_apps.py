@@ -210,19 +210,36 @@ async def uptime_ms():
     return int(float(out.split()[0]) * 1000)
 
 
-def session_playing_since(dump, pkg):
-    """When this package's media session last turned PLAYING (the TV's uptime in ms), or None.
-    Stremio sets its position only when the state changes, so the server's wait_until_playing
-    (the position has to move) never sees it play; the time of the change is what tells."""
-    i = dump.find(f"package={pkg}\n")
-    if i < 0:
-        return None
-    m = re.search(r"state=PlaybackState \{state=(\w+)\(\d+\).*?updated=(\d+)", dump[i:i + 4000])
-    return int(m.group(2)) if m and m.group(1) == "PLAYING" else None
+# Players Stremio can hand a stream to (its Settings, Player): the media session is theirs then.
+EXTERNAL_PLAYERS = ("net.gtvbox.videoplayer",   # Vimu
+                    "org.videolan.vlc", "is.xyz.mpv", "com.brouken.player",
+                    "com.mxtech.videoplayer.ad", "com.mxtech.videoplayer.pro")
+
+
+def stremio_players():
+    extra = settings("stremio").get("players") or []
+    return (STREMIO, *EXTERNAL_PLAYERS, *[p for p in extra if isinstance(p, str)])
+
+
+def session_playing_since(dump, packages):
+    """When one of these packages' media sessions last turned PLAYING (the TV's uptime in ms), or
+    None. Stremio sets its position only when the state changes, so the server's
+    wait_until_playing (the position has to move) never sees it play; the time of the change is
+    what tells. An app can keep more than one session (Vimu keeps the last film's, paused)."""
+    if isinstance(packages, str):
+        packages = (packages,)
+    best = None
+    for pkg in packages:
+        for m in re.finditer(rf"package={re.escape(pkg)}\n", dump):
+            st = re.search(r"state=PlaybackState \{state=(\w+)\(\d+\).*?updated=(\d+)", dump[m.end():m.end() + 4000])
+            if st and st.group(1) == "PLAYING":
+                best = max(best or 0, int(st.group(2)))
+    return best
 
 
 async def playing_since(pkg, since_ms, timeout=30):
-    """True once the app's media session turned PLAYING after since_ms (an uptime from uptime_ms)."""
+    """True once a media session of pkg (one package or several) turned PLAYING after since_ms
+    (an uptime from uptime_ms)."""
     end = asyncio.get_running_loop().time() + timeout
     while asyncio.get_running_loop().time() < end:
         await asyncio.sleep(1.5)
@@ -312,7 +329,7 @@ async def stremio_play(best, season, episode, who):
         await focus_on(lambda t: want in t, scroll=None, max_steps=10)
     since = await uptime_ms()
     await press("DPAD_CENTER")
-    started = await playing_since(STREMIO, since, timeout=30)
+    started = await playing_since(stremio_players(), since, timeout=30)
     log.info("stremio: %s, stream %r, %s", title, joined(card)[:80], "playing" if started else "not playing")
     note = (f"{title} is playing in Stremio." if started
             else f"Stremio is open on {title}, but it has not started. Pick a stream on the TV.")

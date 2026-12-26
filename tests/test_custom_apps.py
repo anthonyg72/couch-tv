@@ -79,6 +79,12 @@ class Playing(unittest.TestCase):
       state=PlaybackState {state=PAUSED(2), position=1, buffered position=0, speed=0.0, updated=5, actions=0}
 """
 
+    def test_external_player_and_second_session(self):
+        dump = ("      package=net.gtvbox.videoplayer\n      state=PlaybackState {state=PAUSED(2), position=1, updated=100, x}\n"
+                "      package=net.gtvbox.videoplayer\n      state=PlaybackState {state=PLAYING(3), position=5, updated=900, x}\n")
+        self.assertEqual(ca.session_playing_since(dump, ca.EXTERNAL_PLAYERS), 900)
+        self.assertIsNone(ca.session_playing_since(dump, "com.stremio.one"))
+
     def test_reads_when_it_turned_playing(self):
         self.assertEqual(ca.session_playing_since(self.DUMP, "com.stremio.one"), 90132296)
         self.assertIsNone(ca.session_playing_since(self.DUMP, "com.spotify.tv.android"))   # paused
