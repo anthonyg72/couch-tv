@@ -24,6 +24,13 @@ aside for kid profiles.
   is on screen, else Slate, NFL, the game's card; then WATCH, checked by its player screen coming up.
   About 10 to 15 s, up to about 45 s when it has to walk the whole Slate.
 
+- **Look lab** (`bridge/fork_look.py`, `fork_look.html`, tests `tests/test_fork_look.py`): the TV home's
+  look settings (look, scenes, clock, glass, icon style, dock, Keep watching...) as tap chips on one
+  phone page, `http://<bridge>:5400/look`. A tap changes that Home setting in the bridge's copy (through
+  the bridge's own `clean_settings`), and the TV home takes it at its next phone inbox ask and redraws,
+  in a second or two while the page is open, when it is on the home screen (not inside Home settings).
+  It uses the phone remote's key from the same browser. Hooks: two lines and one route line in `bridge/server.py`.
+
 Settings, all optional, in `config.json`:
 
 ```json
