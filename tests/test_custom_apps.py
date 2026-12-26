@@ -101,6 +101,38 @@ class Kids(unittest.TestCase):
         self.assertIsNone(asyncio.run(ca.before_find("Eagles game", who="mia")))
 
 
+class Once(unittest.TestCase):
+    def test_overlapping_requests_start_once(self):
+        ca._lock, ca._recent = None, {}
+        starts = []
+
+        async def run():
+            starts.append(1)
+            await asyncio.sleep(0.05)
+            return {"started": True}
+
+        async def both():
+            key = ("stremio", "tt0371746", None, None)
+            return await asyncio.gather(ca.once(key, run), ca.once(key, run))
+        a, b = asyncio.run(both())
+        self.assertEqual(len(starts), 1)
+        self.assertEqual(a, b)
+
+    def test_another_title_still_starts(self):
+        ca._lock, ca._recent = None, {}
+        starts = []
+
+        async def run():
+            starts.append(1)
+            return {"started": True}
+
+        async def two():
+            await ca.once(("stremio", "tt1", None, None), run)
+            await ca.once(("stremio", "tt2", None, None), run)
+        asyncio.run(two())
+        self.assertEqual(len(starts), 2)
+
+
 class FakeTV:
     """A grid of focusable cards the D-pad moves through, drawn as uiautomator XML."""
     kind = "android"
