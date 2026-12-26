@@ -23,6 +23,19 @@
   .chips button:disabled { opacity: .5; }
   .chips button small { display: block; font-size: 11px; opacity: .65; margin-top: -1px; }
   .label .state { color: #777; font-size: 13px; }
+  .scene { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-bottom: 1px solid #222; }
+  .scene img, .photo img { width: 72px; height: 40px; object-fit: cover; border-radius: 6px; background: #222; flex: none; }
+  .scene .nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .scene .off { opacity: .45; }
+  .sm { font: inherit; font-size: 14px; padding: 6px 10px; border-radius: 14px; border: 1px solid #333; background: #1c1c1c; color: #ddd; }
+  .sm.on { background: #e8e8e8; color: #111; border-color: #e8e8e8; }
+  .sm:disabled { opacity: .35; }
+  .photos { display: flex; flex-wrap: wrap; gap: 8px; margin: 6px 0 10px; }
+  .photo { position: relative; }
+  .photo img { width: 104px; height: 58px; display: block; }
+  .photo button { position: absolute; top: 2px; right: 2px; width: 24px; height: 24px; border-radius: 12px; border: 0; background: rgba(0,0,0,.7); color: #fff; font-size: 14px; padding: 0; }
+  .line { display: flex; gap: 8px; margin: 8px 0; }
+  .line input { flex: 1; min-width: 0; font: inherit; font-size: 15px; padding: 8px 10px; border-radius: 10px; border: 1px solid #333; background: #1a1a1a; color: #eee; }
   .note { color: #888; font-size: 13px; margin: -4px 0 8px; }
 </style>
 </head>
@@ -38,10 +51,10 @@
 
   function say(t, err) { var el = document.getElementById("msg"); el.textContent = t; el.className = err ? "err" : ""; }
 
-  function call(method, body) {
-    var h = { "Content-Type": "application/json" };
+  function call(method, body, path, raw) {
+    var h = { "Content-Type": raw ? (raw.type || "application/octet-stream") : "application/json" };
     if (KEY) h.Authorization = "Bearer " + KEY;
-    return fetch("/api/fork/look", { method: method, headers: h, body: body ? JSON.stringify(body) : undefined })
+    return fetch(path || "/api/fork/look", { method: method, headers: h, body: raw || (body ? JSON.stringify(body) : undefined) })
       .then(function (r) { return r.json().then(function (j) {
         if (!r.ok) throw new Error(r.status === 401 ? "Open the phone remote once on this phone first (it holds the key)." : (j.error || "Error " + r.status));
         return j;
@@ -83,26 +96,122 @@
         div.appendChild(chips);
         root.appendChild(div);
       });
+      if (g.name === "Scenes") { drawScenes(root, state); drawPhotos(root, state); drawVideo(root, state); }
     });
   }
 
-  function change(key, value) {
+  function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+  function photoSrc(p) { return p.file ? "/api/photo/" + encodeURIComponent(p.file) + (KEY ? "?key=" + encodeURIComponent(KEY) : "") : p.url; }
+
+  function drawScenes(root, state) {
+    root.appendChild(el("h2", "", "Scenes that take turns"));
+    var list = state.scenes || [], photos = {};
+    (state.photos || []).forEach(function (p) { photos["p-" + p.id] = p; });
+    var onCount = list.filter(function (x) { return x.on; }).length;
+    var send = function (order, off) { run(call("POST", { order: order, off: off }, "/api/fork/look/scenes")); };
+    var ids = list.map(function (x) { return x.id; }), offIds = list.filter(function (x) { return !x.on; }).map(function (x) { return x.id; });
+    list.forEach(function (sc, i) {
+      var row = el("div", "scene");
+      var img = el("img"); img.alt = ""; img.loading = "lazy";
+      img.src = sc.kind === "builtin" ? "/tv/backgrounds/scene-" + sc.id + ".jpg" : photos[sc.id] ? photoSrc(photos[sc.id]) : "";
+      if (!sc.on) img.className = "off";
+      row.appendChild(img);
+      var nm = el("span", "nm" + (sc.on ? "" : " off"), sc.label); row.appendChild(nm);
+      var tog = el("button", "sm" + (sc.on ? " on" : ""), sc.on ? "On" : "Off");
+      if (sc.on && onCount <= 1) tog.disabled = true;   // one scene always stays on
+      tog.onclick = function () { send(ids, sc.on ? offIds.concat([sc.id]) : offIds.filter(function (x) { return x !== sc.id; })); };
+      var up = el("button", "sm", "↑"), dn = el("button", "sm", "↓");
+      up.disabled = i === 0; dn.disabled = i === list.length - 1;
+      var move = function (d) { var o = ids.slice(); o[i] = o[i + d]; o[i + d] = sc.id; send(o, offIds); };
+      up.onclick = function () { move(-1); }; dn.onclick = function () { move(1); };
+      row.appendChild(tog); row.appendChild(up); row.appendChild(dn);
+      root.appendChild(row);
+    });
+  }
+
+  function drawPhotos(root, state) {
+    var photos = state.photos || [], max = state.max_photos || 50;
+    root.appendChild(el("h2", "", "Your photos (" + photos.length + " of " + max + ")"));
+    root.appendChild(el("div", "note", "They take turns with the scenes (switch them on or off above), and replace the Classic look's own photos."));
+    var grid = el("div", "photos");
+    photos.forEach(function (p) {
+      var box = el("div", "photo"), img = el("img"); img.alt = ""; img.loading = "lazy"; img.src = photoSrc(p);
+      var x = el("button", "", "✕"); x.setAttribute("aria-label", "Remove");
+      x.onclick = function () { if (confirm("Remove this photo from the TV?")) run(call("POST", { id: p.id }, "/api/photos/remove").then(function () { return call("GET"); })); };
+      box.appendChild(img); box.appendChild(x); grid.appendChild(box);
+    });
+    root.appendChild(grid);
+    var pick = el("input"); pick.type = "file"; pick.accept = "image/*"; pick.multiple = true; pick.style.display = "none";
+    pick.onchange = function () { upload(Array.prototype.slice.call(pick.files || [])); };
+    var add = el("button", "sm", "Add from this phone"); add.disabled = photos.length >= max;
+    add.onclick = function () { pick.click(); };
+    var line1 = el("div", "line"); line1.appendChild(add); line1.appendChild(pick); root.appendChild(line1);
+    var url = el("input"); url.type = "url"; url.placeholder = "or a photo's web address (https://…)";
+    var go = el("button", "sm", "Add"); go.disabled = photos.length >= max;
+    go.onclick = function () { if (url.value.trim()) run(call("POST", { url: url.value.trim() }, "/api/fork/look/photo-url")); };
+    var line2 = el("div", "line"); line2.appendChild(url); line2.appendChild(go); root.appendChild(line2);
+  }
+
+  function upload(files) {
+    if (!files.length || busy) return;
+    var n = 0, chain = Promise.resolve();
+    files.forEach(function (f) {
+      chain = chain.then(function () { n++; say("Sending photo " + n + " of " + files.length + "…"); return call("POST", null, "/api/photos", f); });
+    });
+    run(chain.then(function () { return call("GET"); }));
+  }
+
+  function drawVideo(root, state) {
+    var v = state.video || { url: "", on: false };
+    root.appendChild(el("h2", "", "Video background"));
+    root.appendChild(el("div", "note", "A muted clip that loops behind the home instead of the picture: a link to an MP4 or MOV, on the web or on a computer at home. It stops while an app is open. If the TV can't play it, the picture stays."));
+    if (v.url) {
+      var cur = el("div", "row");
+      var lab = el("div", "label"); lab.appendChild(el("span", "nm", v.url.length > 60 ? v.url.slice(0, 57) + "…" : v.url));
+      var rm = el("button", "", "Remove"); rm.onclick = function () { run(call("POST", { url: "" }, "/api/fork/look/video")); };
+      lab.appendChild(rm); cur.appendChild(lab);
+      var chips = el("div", "chips");
+      [[true, "On"], [false, "Off"]].forEach(function (o) {
+        var b = el("button", v.on === o[0] ? "on" : "", o[1]);
+        b.onclick = function () { run(call("POST", { on: o[0] }, "/api/fork/look/video")); };
+        chips.appendChild(b);
+      });
+      cur.appendChild(chips); root.appendChild(cur);
+    }
+    var url = el("input"); url.type = "url"; url.placeholder = v.url ? "a different clip's address" : "https://…/clip.mp4";
+    var go = el("button", "sm", v.url ? "Change" : "Use it");
+    go.onclick = function () {
+      var u = url.value.trim();
+      if (!u) return;
+      if (!/^https?:\/\//i.test(u)) u = (/^(\d+\.){3}\d+|^[^\/]+\.local\b/i.test(u) ? "http://" : "https://") + u;
+      run(call("POST", { url: u }, "/api/fork/look/video"));
+    };
+    var line = el("div", "line"); line.appendChild(url); line.appendChild(go); root.appendChild(line);
+  }
+
+  function run(p) {
     if (busy) return;
     busy = true;
     document.querySelectorAll("button").forEach(function (b) { b.disabled = true; });
-    say("Sending…");
-    call("POST", { key: key, value: value }).then(function (j) {
-      draw(j); say("Sent. The TV shows it in a second or two (on the home screen).");
-    }, function (e) { say(e.message, true); }).then(function () {
+    if (!/^Sending photo/.test(document.getElementById("msg").textContent)) say("Sending…");
+    var y = window.scrollY;
+    p.then(function (j) {
+      busy = false;   // before draw, so the new buttons come up enabled
+      draw(j); window.scrollTo(0, y); say("Sent. The TV shows it in a second or two (on the home screen).");
+    }, function (e) {
       busy = false;
-      document.querySelectorAll("button").forEach(function (b) { b.disabled = false; });
+      say(e.message, true);
+      call("GET").then(function (j) { draw(j); window.scrollTo(0, y); }, function () {
+        document.querySelectorAll("button").forEach(function (b) { b.disabled = false; });
+      });
     });
   }
+  function change(key, value) { run(call("POST", { key: key, value: value })); }
 
   call("GET").then(function (j) { draw(j); say("Tap a setting. The lit one is what the TV shows now."); },
                    function (e) { say(e.message, true); });
   // keep the TV asking every second while this page is open
-  setInterval(function () { if (!document.hidden && !busy) call("GET").then(function (j) { if (!busy) draw(j); }, function () {}); }, 60000);
+  setInterval(function () { if (!document.hidden && !busy) call("GET").catch(function () {}); }, 60000);
 </script>
 </body>
 </html>

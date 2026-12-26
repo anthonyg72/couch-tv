@@ -43,6 +43,41 @@ class LookLab(unittest.TestCase):
         self.assertEqual((d["clock"], d["glass"], d["scene_seconds"], d["lighter"], d["moving_tiles"]), ("12h", "lite", 30, False, False))
         self.assertEqual(notes, {})
 
+    def test_scenes_from_config_then_photos(self):
+        st = {"photos": [{"id": "a1", "file": "bridgeab.jpg"}]}
+        got = fork_look.scenes({"scenes": ["fog", "night"]}, st)
+        self.assertEqual([x["id"] for x in got], ["fog", "night", "golden", "water", "dawn", "p-a1"])
+        self.assertEqual([x["on"] for x in got], [True, True, False, False, False, True])
+        self.assertEqual(got[-1]["label"], "Your photo 1")
+
+    def test_scenes_from_home_settings(self):
+        st = {"scene_order": ["dawn", "gone", "night"], "scenes_off": ["night", "gone"], "photos": [{"id": "b", "url": "https://x/y.jpg"}]}
+        got = fork_look.scenes({}, st)
+        self.assertEqual([x["id"] for x in got], ["dawn", "night", "golden", "water", "fog", "p-b"])
+        self.assertEqual([x["id"] for x in got if not x["on"]], ["night"])
+
+    def test_set_scenes(self):
+        order = ["dawn", "night", "golden", "water", "fog"]
+        out = fork_look.set_scenes({}, {}, order, ["fog"])
+        self.assertEqual(server.clean_settings(out), {"scene_order": order, "scenes_off": ["fog"]})
+        self.assertIsNone(fork_look.set_scenes({}, {}, order[:-1], []))           # one missing
+        self.assertIsNone(fork_look.set_scenes({}, {}, order, ["nope"]))          # unknown
+        self.assertIsNone(fork_look.set_scenes({}, {}, order, order))             # none left on
+
+    def test_video(self):
+        out = server.clean_settings(fork_look.set_video({}, url=" https://x/clip.mp4 "))
+        self.assertEqual(out, {"video_url": "https://x/clip.mp4", "video": True})
+        self.assertEqual(server.clean_settings(fork_look.set_video(out, on=False))["video"], False)
+        self.assertEqual(server.clean_settings(fork_look.set_video(out, url="")), {"video_url": "", "video": False})
+        self.assertIsNone(fork_look.set_video({}, url="ftp://x"))
+        self.assertIsNone(fork_look.set_video({}, on="yes"))
+
+    def test_photo_url(self):
+        out = server.clean_settings(fork_look.add_photo_url({}, "https://x/a.jpg", 50))
+        self.assertEqual(out["photos"][0]["url"], "https://x/a.jpg")
+        self.assertIsNone(fork_look.add_photo_url({}, "javascript:alert(1)", 50))
+        self.assertIsNone(fork_look.add_photo_url(out, "https://x/b.jpg", 1))   # full
+
     def test_routes_are_before_the_remote_catch_all(self):
         paths = [r.resource.get_info().get("path") or r.resource.get_info().get("formatter")
                  for r in server.make_app().router.routes() if r.resource is not None]
