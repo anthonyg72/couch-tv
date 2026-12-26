@@ -63,7 +63,22 @@ scan always reports upstream's own test fixtures (example IPs and emails), so sc
 
 ## TV app builds
 
-Bridge (Python) changes need no TV app build. If a self-built TV app is ever needed, build it with
-`UPDATE_REPO=anthonyg72/couch-tv` (docs/SETUP.md, "Building the app") so the TV looks at this
-fork's releases. It is signed with a different key, so the official `app.couchtv.launcher` has to
-be uninstalled first, which resets the saved home layout.
+The TV runs a self-built home app, because this fork changes it: `FireWatch.kt` catches the Home key
+on Google-made TVs (the Google TV Streamer opens Google's home by name, so it flashed up before
+couch-tv came back). The app is signed with this fork's own key, `~/.config/couch-tv/couchtv-release.keystore`
+(alias and password as `build.gradle` expects for `COUCHTV_KEYSTORE`), kept outside the repo. Lose it
+and the next install needs an uninstall first. The JDK and Android SDK are in `build/` (git ignores it).
+
+```sh
+export JAVA_HOME=$PWD/build/jdk ANDROID_HOME=$PWD/build/android-sdk COUCHTV_KEYSTORE=~/.config/couch-tv/couchtv-release.keystore
+tv-home/android/gradlew -p tv-home/android --no-daemon -q testDebugUnitTest clean assembleRelease "-PupdateRepo="
+cp tv-home/android/app/build/outputs/apk/release/app-release.apk dist/couch-tv-home-fork.apk
+COUCH_CONFIG=<copy of the server's config.json> TV_IP=<tv> APK=dist/couch-tv-home-fork.apk \
+  BRIDGE_URL=http://<server>:5400 sh tv-home/tools/apply.sh
+```
+
+`-PupdateRepo=` switches the app's own update check off: this fork publishes no releases, and the
+official releases are signed with another key, so they could not install over it anyway. After an
+upstream sync that changes `tv-home/android/`, build and install again the same way. Bridge (Python)
+changes need no TV app build. Going back to the official app means uninstalling this one first,
+which resets the settings kept on the TV (the app order and history live in the bridge).
