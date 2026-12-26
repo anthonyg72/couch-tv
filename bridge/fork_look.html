@@ -48,6 +48,7 @@
   var m = /[?#&]pair=([A-Za-z0-9_-]{12,128})/.exec(location.href);
   if (m) { KEY = m[1]; localStorage.setItem("couchtv.key", KEY); history.replaceState(null, "", location.pathname); }
   var busy = false, values = {}, defaults = {}, notes = {};
+  var art = null, artPending = false;   // app pictures (/api/fork/art), drawn under App icons
 
   function say(t, err) { var el = document.getElementById("msg"); el.textContent = t; el.className = err ? "err" : ""; }
 
@@ -97,6 +98,7 @@
         root.appendChild(div);
       });
       if (g.name === "Scenes") { drawScenes(root, state); drawPhotos(root, state); drawVideo(root, state); }
+      if (g.name === "App icons") drawArt(root);
     });
   }
 
@@ -152,6 +154,56 @@
     var line2 = el("div", "line"); line2.appendChild(url); line2.appendChild(go); root.appendChild(line2);
   }
 
+  // App pictures: one picture per app makes its wide banner and its square icon on the server, sent to the TV
+  function artCall(p) {
+    run(p.then(function (a) {
+      art = a;
+      if (a.shown === false) artPending = true; else if (a.shown) artPending = false;
+      return call("GET");
+    }));
+  }
+  function drawArt(root) {
+    root.appendChild(el("h2", "", "App pictures"));
+    root.appendChild(el("div", "note", "Choose a picture for any app. The server makes its wide banner and its square icon from it, never stretched (a picture of another shape sits whole on a blurred copy of itself), and sends them to the TV. Remove goes back to the app's own."));
+    if (!art) { root.appendChild(el("div", "note", "Loading the apps…")); return; }
+    if (artPending) {
+      var line = el("div", "line");
+      line.appendChild(el("span", "note", "Saved. The home shows it the next time it starts."));
+      var now = el("button", "sm", "Restart the home now");
+      now.onclick = function () { artCall(call("POST", {}, "/api/fork/art/restart").then(function () { return call("GET", null, "/api/fork/art"); }).then(function (a) { a.shown = true; return a; })); };
+      line.appendChild(now); root.appendChild(line);
+    }
+    var missing = art.reachable && art.apps.some(function (a) { return a.custom && !a.on_tv; });
+    if (missing) {
+      var again = el("button", "sm", "Send them to the TV again");
+      again.onclick = function () { artCall(call("POST", {}, "/api/fork/art/resend")); };
+      var l2 = el("div", "line"); l2.appendChild(el("span", "note", "Some pictures are not on the TV (the home was reinstalled?).")); l2.appendChild(again); root.appendChild(l2);
+    }
+    art.apps.forEach(function (a) {
+      var row = el("div", "scene");
+      var img = el("img"); img.alt = "";
+      if (a.custom) img.src = "/api/fork/art/image?package=" + encodeURIComponent(a.package) + "&kind=banners" + (KEY ? "&key=" + encodeURIComponent(KEY) : "") + "&t=" + Date.now();
+      row.appendChild(img);
+      row.appendChild(el("span", "nm", a.name + (a.custom ? "" : " (its own)") + (a.custom && art.reachable && !a.on_tv ? " · not on the TV" : "")));
+      var pick = el("input"); pick.type = "file"; pick.accept = "image/*"; pick.style.display = "none";
+      pick.onchange = function () {
+        var f = pick.files && pick.files[0];
+        if (!f) return;
+        say("Sending the picture for " + a.name + "…");
+        artCall(call("POST", null, "/api/fork/art?package=" + encodeURIComponent(a.package), f));
+      };
+      var choose = el("button", "sm", a.custom ? "Change" : "Choose");
+      choose.onclick = function () { pick.click(); };
+      row.appendChild(pick); row.appendChild(choose);
+      if (a.custom) {
+        var rm = el("button", "sm", "Remove");
+        rm.onclick = function () { artCall(call("POST", { package: a.package }, "/api/fork/art/remove")); };
+        row.appendChild(rm);
+      }
+      root.appendChild(row);
+    });
+  }
+
   function upload(files) {
     if (!files.length || busy) return;
     var n = 0, chain = Promise.resolve();
@@ -193,7 +245,7 @@
     if (busy) return;
     busy = true;
     document.querySelectorAll("button").forEach(function (b) { b.disabled = true; });
-    if (!/^Sending photo/.test(document.getElementById("msg").textContent)) say("Sending…");
+    if (!/^Sending (photo|the picture)/.test(document.getElementById("msg").textContent)) say("Sending…");
     var y = window.scrollY;
     p.then(function (j) {
       busy = false;   // before draw, so the new buttons come up enabled
@@ -208,6 +260,7 @@
   }
   function change(key, value) { run(call("POST", { key: key, value: value })); }
 
+  call("GET", null, "/api/fork/art").then(function (a) { art = a; if (!busy) call("GET").then(draw, function () {}); }, function () {});
   call("GET").then(function (j) { draw(j); say("Tap a setting. The lit one is what the TV shows now."); },
                    function (e) { say(e.message, true); });
   // keep the TV asking every second while this page is open

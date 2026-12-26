@@ -4,16 +4,15 @@
 
 - `main` is an exact copy of upstream's `main`. Never commit to it.
 - `custom` is `main` plus this fork's own changes. Keep them small and in their own files
-  (this `fork/` folder, `bridge/custom_apps.py`), so rebasing onto upstream rarely conflicts.
+  (this `fork/` folder, `bridge/custom_apps.py`, `bridge/fork_*.py`, `tv-home/web/fork-home.js`), so
+  rebasing onto upstream rarely conflicts.
 
 Remotes: `upstream` = Seagey/couch-tv, `origin` = this fork.
 
 ## What this fork adds
 
-All in `bridge/custom_apps.py` (tests: `tests/test_custom_apps.py`). The only upstream files touched
-are `bridge/apps.py` (one line adds the apps) and `bridge/server.py` (two lines wire the module, four
-call it at the top of `play()`). Both flows need the bridge's ADB link to an Android TV, and step
-aside for kid profiles.
+Playback, in `bridge/custom_apps.py` (tests: `tests/test_custom_apps.py`). Both flows need the bridge's
+ADB link to an Android TV, and step aside for kid profiles.
 
 - **Stremio** (`com.stremio.one`): "play <film or show>" opens it in Stremio by its IMDb id
   (`stremio:///detail/movie/<id>/<id>`, or `.../series/<id>/<id>:<season>:<episode>`), waits for the
@@ -24,12 +23,40 @@ aside for kid profiles.
   is on screen, else Slate, NFL, the game's card; then WATCH, checked by its player screen coming up.
   About 10 to 15 s, up to about 45 s when it has to walk the whole Slate.
 
+The home's look:
+
 - **Look lab** (`bridge/fork_look.py`, `fork_look.html`, tests `tests/test_fork_look.py`): the TV home's
   look settings (look, scenes, clock, glass, icon style, dock, Keep watching...) as tap chips on one
   phone page, `http://<bridge>:5400/look`. A tap changes that Home setting in the bridge's copy (through
   the bridge's own `clean_settings`), and the TV home takes it at its next phone inbox ask and redraws,
   in a second or two while the page is open, when it is on the home screen (not inside Home settings).
-  It uses the phone remote's key from the same browser. Hooks: two lines and one route line in `bridge/server.py`.
+  It uses the phone remote's key from the same browser. Also on it: scenes on or off and in order, your
+  photos, the video background.
+- **App pictures** (`bridge/fork_art.py`, tests `tests/test_fork_art.py`), on the Look lab page: pick a
+  picture on the phone for any app and it becomes that app's banner (640x360) and icon (512x512), never
+  stretched: a picture near the right shape is cut to fill, anything else sits whole over a blurred copy
+  of itself (or dark grey, for a logo with see-through edges). They go to the home app's
+  `files/custom/{banners,icons}/<package>.png` over ADB, which the home already shows instead of the
+  app's own (MainActivity, `CustomArt`), and the bridge keeps a copy in `bridge/data/fork-art/` to send
+  again (after an uninstall, say). The home restarts to show them, only when it is the screen in front.
+- **Background follows the card** (`tv-home/web/fork-home.js`, test `tests/test_fork_home.js`): in the
+  Night look, the focused Keep watching card's picture fades in over the scene, darkened toward the
+  rows, as the Classic look already does. Off until the Look lab's "Background follows the card"
+  switch is on (Home setting `fork_backdrop`, which `fork_look.py` lets through `clean_settings`).
+- **Night banner dock** (`home.dock_banners`): one row that slides sideways with the focus instead of
+  wrapping onto a second row (`tv-home/web/app.js`, `scrollDock`).
+- **Home key on Google TVs**: the TV app's `FireWatch.kt` catches Home on Google-made TVs too (see TV
+  app builds below).
+
+This household's `config.json` also turns on two upstream options: `home.dock_banners` (wide app
+pictures in the Night dock) and `home.watch_next_with_bridge` (the apps' own Continue watching rows,
+Stremio's included, join Keep watching; the newer card wins).
+
+Upstream files touched, kept to a few marked lines so a sync rarely conflicts: `bridge/apps.py` (adds
+the apps), `bridge/server.py` (wires `custom_apps` and `fork_look`, calls `custom_apps` at the top of
+`play()`, adds the Look lab routes), `tv-home/web/app.js` (the banner dock row, one `ForkHome.focus`
+line in `paintFocus`), `tv-home/web/index.html` (loads `fork-home.js`), and the TV app's `FireWatch.kt`
+with its test.
 
 Settings, all optional, in `config.json`:
 
