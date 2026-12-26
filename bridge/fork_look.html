@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#111">
+<title>Look lab</title>
+<style>
+  :root { color-scheme: dark; }
+  body { margin: 0; font: 16px/1.35 system-ui, sans-serif; background: #111; color: #eee; padding: 0 14px 60px; }
+  header { position: sticky; top: 0; background: #111; padding: 14px 0 10px; z-index: 1; }
+  h1 { font-size: 20px; margin: 0; }
+  #msg { font-size: 14px; color: #9a9; min-height: 1.3em; margin-top: 4px; }
+  #msg.err { color: #f88; }
+  h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: #888; margin: 22px 0 6px; }
+  .row { padding: 10px 0; border-bottom: 1px solid #222; }
+  .label { display: flex; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+  .label button { background: none; border: 0; color: #888; font-size: 13px; padding: 0; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .chips button { font: inherit; font-size: 15px; padding: 8px 12px; border-radius: 18px; border: 1px solid #333; background: #1c1c1c; color: #ddd; }
+  .chips button.on { background: #e8e8e8; color: #111; border-color: #e8e8e8; }
+  .chips button.dflt { border-style: dashed; }
+  .chips button:disabled { opacity: .5; }
+</style>
+</head>
+<body>
+<header><h1>Look lab</h1><div id="msg">Loading…</div></header>
+<main id="groups"></main>
+<script>
+  // The phone remote's key, kept by its page on this same address (remote/src/api.js).
+  var KEY = localStorage.getItem("couchtv.key") || localStorage.getItem("couchtv.token") || "";
+  var m = /[?#&]pair=([A-Za-z0-9_-]{12,128})/.exec(location.href);
+  if (m) { KEY = m[1]; localStorage.setItem("couchtv.key", KEY); history.replaceState(null, "", location.pathname); }
+  var busy = false, values = {};
+
+  function say(t, err) { var el = document.getElementById("msg"); el.textContent = t; el.className = err ? "err" : ""; }
+
+  function call(method, body) {
+    var h = { "Content-Type": "application/json" };
+    if (KEY) h.Authorization = "Bearer " + KEY;
+    return fetch("/api/fork/look", { method: method, headers: h, body: body ? JSON.stringify(body) : undefined })
+      .then(function (r) { return r.json().then(function (j) {
+        if (!r.ok) throw new Error(r.status === 401 ? "Open the phone remote once on this phone first (it holds the key)." : (j.error || "Error " + r.status));
+        return j;
+      }); });
+  }
+
+  function draw(state) {
+    values = state.values || {};
+    var root = document.getElementById("groups");
+    root.textContent = "";
+    state.groups.forEach(function (g) {
+      var h = document.createElement("h2"); h.textContent = g.name; root.appendChild(h);
+      g.rows.forEach(function (row) {
+        var set = Object.prototype.hasOwnProperty.call(values, row.key);
+        var div = document.createElement("div"); div.className = "row";
+        var lab = document.createElement("div"); lab.className = "label";
+        var name = document.createElement("span"); name.textContent = row.label; lab.appendChild(name);
+        if (set) {
+          var reset = document.createElement("button"); reset.textContent = "Default";
+          reset.onclick = function () { change(row.key, null); };
+          lab.appendChild(reset);
+        }
+        div.appendChild(lab);
+        var chips = document.createElement("div"); chips.className = "chips";
+        row.options.forEach(function (o) {
+          var b = document.createElement("button"); b.textContent = o.label;
+          if (set && values[row.key] === o.value) b.className = "on";
+          b.onclick = function () { change(row.key, o.value); };
+          chips.appendChild(b);
+        });
+        div.appendChild(chips);
+        root.appendChild(div);
+      });
+    });
+  }
+
+  function change(key, value) {
+    if (busy) return;
+    busy = true;
+    document.querySelectorAll("button").forEach(function (b) { b.disabled = true; });
+    say("Sending…");
+    call("POST", { key: key, value: value }).then(function (j) {
+      draw(j); say("Sent. The TV shows it in a second or two (on the home screen).");
+    }, function (e) { say(e.message, true); }).then(function () {
+      busy = false;
+      document.querySelectorAll("button").forEach(function (b) { b.disabled = false; });
+    });
+  }
+
+  call("GET").then(function (j) { draw(j); say("Tap a setting. Unset ones use the TV's default."); },
+                   function (e) { say(e.message, true); });
+  // keep the TV asking every second while this page is open
+  setInterval(function () { if (!document.hidden && !busy) call("GET").then(function (j) { if (!busy) draw(j); }, function () {}); }, 60000);
+</script>
+</body>
+</html>

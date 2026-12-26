@@ -1,0 +1,115 @@
+"""This fork's Look lab: the TV home's look settings on one phone page, at /look on the bridge.
+
+Each tap changes one Home setting in the bridge's copy. The TV home notices at its next phone inbox ask
+(every second while this page is in use, phonepage.FAST_MS) and starts the home again with it, so the
+change shows on the TV in a second or two without opening Home settings with the remote.
+
+Nothing new is stored: the value goes through the bridge's own clean_settings, the same check a TV's own
+save goes through, and is refused if that drops it. Only the keys in GROUPS can be changed here.
+"""
+import os
+
+from aiohttp import web
+
+S = None   # bridge/server.py, set there
+
+# (group, [(key, label, [(value, label), ...]), ...]). Values as the TV home writes them (tv-home/web/app.js, lookRows).
+ON_OFF = [(True, "On"), (False, "Off")]
+GROUPS = [
+    ("Look", [
+        ("look", "Look", [("night", "Night"), ("oled", "OLED"), ("classic", "Classic"), ("loop", "Loop")]),
+        ("lighter", "Lighter home (for slow TVs)", ON_OFF),
+        ("christmas_look", "Christmas look", ON_OFF),
+    ]),
+    ("Scenes", [
+        ("scene_seconds", "Each scene stays", [(n, f"{n} s") for n in (10, 15, 20, 30, 45, 60, 120)]),
+        ("sun_sync", "Scenes follow the sun", ON_OFF),
+        ("idle_photo_seconds", "Hide rows when idle", [(0, "Off")] + [(n, f"{n} s") for n in (5, 10, 15, 30, 60)]),
+        ("hi_res", "4K pictures", [("auto", "Auto"), ("always", "Always"), ("off", "Off")]),
+    ]),
+    ("Clock", [
+        ("show_clock", "Clock", ON_OFF),
+        ("clock", "Clock type", [("12h", "12 hour"), ("24h", "24 hour")]),
+        ("clock_seconds", "Seconds", ON_OFF),
+        ("clock_style", "Clock glass", [("frosted", "Frosted"), ("liquid", "Liquid")]),
+    ]),
+    ("Glass", [
+        ("glass", "Glass panels", [("on", "On"), ("lite", "No blur"), ("off", "Off")]),
+        ("glass_amount", "How clear", [(n, str(n)) for n in range(1, 6)]),
+        ("moving_tiles", "Moving tiles", ON_OFF),
+    ]),
+    ("App icons", [
+        ("icon_set", "Icon style", [(v, v.capitalize()) for v in ("builtin", "line", "solid", "duotone", "tile", "glass", "playful", "mac")]),
+        ("glass_icons", "Glass app icons", ON_OFF),
+        ("glass_focus", "Focused app (glass icons)", [("colour", "Its colours"), ("glass", "Stays glass")]),
+        ("dock", "Dock (Night look)", [("mac", "Mac wave"), ("classic", "Classic")]),
+        ("dock_glass", "Mac dock glass", [("liquid", "Liquid"), ("frosted", "Frosted")]),
+    ]),
+    ("Keep watching", [
+        ("keep_watching", "Keep watching row", ON_OFF),
+        ("keep_watching_style", "Shown as", [("card", "Cards"), ("poster", "Posters")]),
+        ("shelf_follows_app", "Follows the app you're on", ON_OFF),
+        ("input_tile", "Inputs tile first", ON_OFF),
+        ("start_focus", "Home starts on", [("people", "People"), ("keep_watching", "Keep watching"), ("apps", "Apps")]),
+    ]),
+    ("Other", [
+        ("nav_sound", "Click sound", [("system", "TV's own"), ("soft", "Soft"), ("off", "Off")]),
+        ("gear_menu", "Gear menu", [("full", "Full"), ("short", "Short")]),
+    ]),
+]
+KEYS = {k: [v for v, _ in opts] for _, rows in GROUPS for k, _, opts in rows}
+PAGE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fork_look.html")
+
+
+def schema():
+    return [{"name": g, "rows": [{"key": k, "label": lab, "options": [{"value": v, "label": l} for v, l in opts]}
+                                 for k, lab, opts in rows]} for g, rows in GROUPS]
+
+
+def apply(settings, key, value, clean):
+    """settings with key set to value (or taken out with value None, so the TV's default applies again).
+    None when the key is not one of ours or the value is not one the TV home writes."""
+    if key not in KEYS or (value is not None and value not in KEYS[key]):
+        return None
+    if value is not None and type(value) is not type(KEYS[key][KEYS[key].index(value)]):
+        return None   # True is not 1
+    s = dict(settings)
+    if value is None:
+        s.pop(key, None)
+    else:
+        s[key] = value
+    out = clean(s)
+    if value is not None and out.get(key) != value:
+        return None   # the bridge's own check refused it
+    return out
+
+
+def _state():
+    now = S.home_settings()["settings"]
+    return {"groups": schema(), "values": {k: now[k] for k in KEYS if k in now}}
+
+
+async def h_page(request):
+    return web.FileResponse(PAGE, headers={"Cache-Control": "no-store"})
+
+
+async def h_get(request):
+    S.phonepage.phone_used(S._current.get())   # the TV asks every second for the next 2 minutes
+    return S.ok(**_state())
+
+
+async def h_set(request):
+    data = await S.body(request)
+    key = data.get("key")
+    s = apply(S.home_settings()["settings"], key, data.get("value"), S.clean_settings)
+    if s is None:
+        raise S.ApiError(400, "not a Look lab setting or value")
+    S._write_settings(s)
+    S.phonepage.phone_used(S._current.get())
+    return S.ok(**_state())
+
+
+def routes(r):
+    r.add_get("/look", h_page)
+    r.add_get("/api/fork/look", h_get)
+    r.add_post("/api/fork/look", h_set)
