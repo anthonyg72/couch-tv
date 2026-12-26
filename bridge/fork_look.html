@@ -132,7 +132,7 @@
   function drawPhotos(root, state) {
     var photos = state.photos || [], max = state.max_photos || 50;
     root.appendChild(el("h2", "", "Your photos (" + photos.length + " of " + max + ")"));
-    root.appendChild(el("div", "note", "They take turns with the scenes (switch them on or off above), and replace the Classic look's own photos."));
+    root.appendChild(el("div", "note", "Night look: they take turns with the scenes. Classic and OLED looks: any photo switched on replaces all of the look's own photos, so one photo means only that photo. Switch a photo off in the list above to keep it without using it."));
     var grid = el("div", "photos");
     photos.forEach(function (p) {
       var box = el("div", "photo"), img = el("img"); img.alt = ""; img.loading = "lazy"; img.src = photoSrc(p);
