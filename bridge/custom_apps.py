@@ -239,16 +239,22 @@ def session_playing_since(dump, packages):
 
 async def playing_since(pkg, since_ms, timeout=30):
     """True once a media session of pkg (one package or several) turned PLAYING after since_ms
-    (an uptime from uptime_ms)."""
+    (an uptime from uptime_ms), or one of them is in front with its session PLAYING (a player that
+    was already playing takes the new stream without a state change)."""
+    packages = (pkg,) if isinstance(pkg, str) else tuple(pkg)
     end = asyncio.get_running_loop().time() + timeout
     while asyncio.get_running_loop().time() < end:
         await asyncio.sleep(1.5)
         try:
-            at = session_playing_since(await S.tv.adb("shell", "dumpsys media_session", timeout=8), pkg)
+            dump = await S.tv.adb("shell", "dumpsys media_session", timeout=8)
+            at = session_playing_since(dump, packages)
+            if at is not None and at >= since_ms:
+                return True
+            front = (await top_activity()).split("/")[0]
+            if front in packages and front != STREMIO and session_playing_since(dump, front) is not None:
+                return True
         except Exception:
             continue
-        if at is not None and at >= since_ms:
-            return True
     return False
 
 
