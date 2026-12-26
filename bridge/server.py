@@ -2448,6 +2448,8 @@ import sys as _sys  # noqa: E402
 agentic.S = _sys.modules[__name__]
 import custom_apps  # noqa: E402  (this fork's own apps)
 custom_apps.S = agentic.S
+import fork_look  # noqa: E402  (this fork's Look lab)
+fork_look.S = agentic.S
 
 
 async def recs_refresh_soon():
@@ -6443,6 +6445,7 @@ def make_app():
     r.add_get("/tv/manifest.json", h_tv_manifest)
     r.add_get("/tv/config.js", h_tv_config_js)
     r.add_get("/tv/{path:.*}", static_handler(LAUNCHER_DIR, "TV home screen"))
+    fork_look.routes(r)   # this fork's Look lab page, /look (bridge/fork_look.py)
     r.add_get("/{path:.*}", static_handler(REMOTE_DIR, "Remote"))
 
     async def on_startup(_):
