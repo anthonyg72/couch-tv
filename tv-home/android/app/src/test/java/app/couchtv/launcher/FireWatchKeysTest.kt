@@ -53,9 +53,17 @@ class FireWatchKeysTest {
         assertEquals("couch-tv is brought back", MainActivity::class.java.name, started?.component?.className)
     }
 
+    /** Fork: the Google TV Streamer catches Home too, and still passes the volume keys on. */
+    @Test fun homeIsCaughtOnGoogle() {
+        val w = watch("Google")
+        assertFalse(w.onKeyEvent(key(KeyEvent.KEYCODE_VOLUME_UP, KeyEvent.ACTION_DOWN, 3)))
+        assertTrue(w.onKeyEvent(key(KeyEvent.KEYCODE_HOME, KeyEvent.ACTION_DOWN, 0)))
+        assertTrue(w.onKeyEvent(key(KeyEvent.KEYCODE_HOME, KeyEvent.ACTION_UP, 0)))
+    }
+
     /** The volume keys are passed on whatever the TV, and a TV outside the Home key list never takes Home either. */
     @Test fun otherTvsLeaveVolumeAndHomeAlone() {
-        val w = watch("Google")
+        val w = watch("TCL")
         assertFalse(w.onKeyEvent(key(KeyEvent.KEYCODE_VOLUME_UP, KeyEvent.ACTION_DOWN, 3)))
         assertFalse(w.onKeyEvent(key(KeyEvent.KEYCODE_HOME, KeyEvent.ACTION_UP, 0)))
     }

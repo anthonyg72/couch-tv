@@ -396,7 +396,9 @@ class FireWatch : AccessibilityService() {
         private fun isPanasonic() = Build.MANUFACTURER.equals("Panasonic", ignoreCase = true)
         /** NVIDIA Shield (Android TV 11): the system starts tvlauncher by name on Home, so the stock home flashed up for about a second before the watch brought couch-tv back. */
         private fun isNvidia() = Build.MANUFACTURER.equals("NVIDIA", ignoreCase = true)
-        private fun catchesHomeKey() = isXiaomi() || isKtc() || isSony() || isNokiaMy() || isSkyworth() || isHisense() || isPanasonic() || isNvidia()
+        /** Google TV Streamer (Android 14, fork anthonyg72/couch-tv): Home opens the Google home by name, so it flashed up for about a second before the watch brought couch-tv back. */
+        private fun isGoogle() = Build.MANUFACTURER.equals("Google", ignoreCase = true)
+        private fun catchesHomeKey() = isXiaomi() || isKtc() || isSony() || isNokiaMy() || isSkyworth() || isHisense() || isPanasonic() || isNvidia() || isGoogle()
         /** The TVs whose key filtering follows the window in front (see [keyFilterWanted]): Sony only. */
         private fun filtersOnlyAtHome() = isSony()
 
