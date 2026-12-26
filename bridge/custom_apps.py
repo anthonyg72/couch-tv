@@ -184,6 +184,31 @@ async def focus_on(match, scroll="DPAD_DOWN", max_steps=30, max_scrolls=8):
     return None
 
 
+# One flow at a time: two runs pressing keys on the TV at once fight each other (a Keep watching card
+# pressed twice started Iron Man twice at the same moment, 26 Dec 2026). A repeat of the same request
+# within RECENT_S gets the first run's answer instead of starting the film again.
+RECENT_S = 30
+_lock = None
+_recent = {}
+
+
+async def once(key, run):
+    global _lock
+    if _lock is None:
+        _lock = asyncio.Lock()
+    async with _lock:
+        loop = asyncio.get_running_loop()
+        hit = _recent.get(key)
+        if hit and loop.time() - hit[0] < RECENT_S:
+            log.info("%s: asked again within %d s, not started again", key[0], RECENT_S)
+            return dict(hit[1])
+        out = await run()
+        if out:
+            _recent.clear()
+            _recent[key] = (loop.time(), out)
+        return out
+
+
 def ready(who=None):
     """ADB is up on an Android TV (the only way these flows can see and press anything), and the
     person is not a kid: Stremio's add-ons and a sports app are a grown-up's choice."""
@@ -355,7 +380,8 @@ async def after_find(best, season=None, episode=None, service=None, who=None):
                 for p in best["providers"]):
             return None
     try:
-        return await stremio_play(best, season, episode, who)
+        key = ("stremio", best.get("imdb"), season, episode)
+        return await once(key, lambda: stremio_play(best, season, episode, who))
     except Exception as e:
         log.warning("stremio failed, back to the usual way: %s %s", type(e).__name__, e)
         return None
@@ -476,7 +502,7 @@ async def before_find(title, season=None, episode=None, service=None, who=None):
     if not ready(who) or S.is_installed(APPS[1]) is False:
         return None
     try:
-        return await s4u_play(nicks, title, who)
+        return await once(("seasons4u", tuple(nicks)), lambda: s4u_play(nicks, title, who))
     except Exception as e:
         log.warning("seasons4u failed: %s %s", type(e).__name__, e)
         if service == "seasons4u":
