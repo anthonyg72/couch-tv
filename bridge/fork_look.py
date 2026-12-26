@@ -84,9 +84,57 @@ def apply(settings, key, value, clean):
     return out
 
 
+def _pick(v, allowed, fallback):
+    return v if v in allowed and type(v) is type(fallback) else fallback
+
+
+def defaults(home, settings):
+    """What the TV home shows for each key nobody has set: config.json's home section, else the app's own
+    value (tv-home/web/app.js, readConfig). ({key: value}, {key: note}) - a note where it is the TV's call."""
+    h = home or {}
+    glass = _pick(h.get("glass"), ("on", "lite"), "off")
+    d = {
+        "look": _pick(h.get("look"), ("night", "oled", "classic", "loop"), "night"),
+        "christmas_look": h.get("christmas_look") is True,
+        "scene_seconds": _pick(h.get("scene_seconds"), KEYS["scene_seconds"], 20),
+        "sun_sync": bool(h.get("sun_sync")),
+        "idle_photo_seconds": _pick(h.get("idle_photo_seconds"), KEYS["idle_photo_seconds"], 0),
+        "hi_res": "always" if h.get("hi_res") == "always" else "off" if h.get("hi_res") in (False, "off") else "auto",
+        "show_clock": h.get("show_clock") is not False,
+        "clock_seconds": h.get("clock_seconds") is True,
+        "clock_style": "liquid" if h.get("clock_style") == "liquid" else "frosted",
+        "glass": glass,
+        "glass_amount": _pick(h.get("glass_amount"), KEYS["glass_amount"], 3),
+        "moving_tiles": h["moving_tiles"] if isinstance(h.get("moving_tiles"), bool) else (settings.get("glass") or glass) != "lite",
+        "icon_set": _pick(h.get("icon_set"), KEYS["icon_set"], "builtin"),
+        "glass_icons": h.get("glass_icons") is True,
+        "glass_focus": "glass" if h.get("glass_focus") == "glass" else "colour",
+        "dock": "mac" if h.get("dock") == "mac" else "classic",
+        "dock_glass": "liquid" if h.get("dock_glass") == "liquid" else "frosted",
+        "keep_watching": h.get("keep_watching") is not False,
+        "keep_watching_style": "poster" if h.get("keep_watching_style") == "poster" else "card",
+        "shelf_follows_app": h.get("shelf_follows_app") is True,
+        "input_tile": h.get("input_tile") is True,
+        "start_focus": _pick(h.get("start_focus"), KEYS["start_focus"], "keep_watching"),
+        "nav_sound": _pick(h.get("nav_sound"), KEYS["nav_sound"], "system"),
+        "gear_menu": "short" if h.get("gear_menu") == "short" else "full",
+    }
+    notes = {}
+    if isinstance(h.get("lighter"), bool):
+        d["lighter"] = h["lighter"]
+    else:
+        notes["lighter"] = "Default: the TV decides (it turns this on by itself on a slow TV)"
+    if h.get("clock") in ("12h", "24h"):
+        d["clock"] = h["clock"]
+    else:
+        notes["clock"] = "Default: follows the TV's own clock setting"
+    return d, notes
+
+
 def _state():
     now = S.home_settings()["settings"]
-    return {"groups": schema(), "values": {k: now[k] for k in KEYS if k in now}}
+    d, notes = defaults(S.config.HOME, now)
+    return {"groups": schema(), "values": {k: now[k] for k in KEYS if k in now}, "defaults": d, "notes": notes}
 
 
 async def h_page(request):
