@@ -46,6 +46,7 @@ GROUPS = [
         ("glass_icons", "Glass app icons", ON_OFF),
         ("glass_focus", "Focused app (glass icons)", [("colour", "Its colours"), ("glass", "Stays glass")]),
         ("dock", "Dock (Night look)", [("mac", "Mac wave"), ("classic", "Classic")]),
+        ("dock_banners", "App tiles (Night look)", [(True, "Wide banners"), (False, "Square icons")]),   # app.js reads it; fork_look keeps it
         ("dock_glass", "Mac dock glass", [("liquid", "Liquid"), ("frosted", "Frosted")]),
     ]),
     ("Keep watching", [
@@ -114,6 +115,7 @@ def defaults(home, settings):
         "glass_icons": h.get("glass_icons") is True,
         "glass_focus": "glass" if h.get("glass_focus") == "glass" else "colour",
         "dock": "mac" if h.get("dock") == "mac" else "classic",
+        "dock_banners": h.get("dock_banners") is True,
         "dock_glass": "liquid" if h.get("dock_glass") == "liquid" else "frosted",
         "keep_watching": h.get("keep_watching") is not False,
         "keep_watching_style": "poster" if h.get("keep_watching_style") == "poster" else "card",
@@ -266,9 +268,10 @@ async def h_set(request):
     return S.ok(**_state())
 
 
-# Home settings keys only this fork's TV home reads. The bridge's clean_settings keeps only upstream's keys, so
-# it is wrapped once to let these through too (in the shape the TV writes them), or a TV's own save would drop them.
-FORK_KEYS = {"fork_backdrop": bool}
+# Home settings keys the TV home reads that the bridge's clean_settings does not keep: this fork's own, and
+# dock_banners (app.js reads ST.dock_banners, but only config.json's home.dock_banners reaches it upstream). It is
+# wrapped once to let these through too (in the shape the TV reads them), or the next save would drop them.
+FORK_KEYS = {"fork_backdrop": bool, "dock_banners": bool}
 
 
 def keep_fork_keys(clean):

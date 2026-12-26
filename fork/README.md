@@ -31,7 +31,9 @@ The home's look:
   the bridge's own `clean_settings`), and the TV home takes it at its next phone inbox ask and redraws,
   in a second or two while the page is open, when it is on the home screen (not inside Home settings).
   It uses the phone remote's key from the same browser. Also on it: scenes on or off and in order, your
-  photos, the video background.
+  photos, the video background, and the Night dock's wide banners or square icons (Home setting
+  `dock_banners`: the TV home reads it, but upstream's `clean_settings` drops it, so `fork_look.py` lets
+  it through, with this fork's own keys, in `FORK_KEYS`).
 - **App pictures** (`bridge/fork_art.py`, tests `tests/test_fork_art.py`), on the Look lab page: pick a
   picture on the phone for any app and it becomes that app's banner (640x360) and icon (512x512), never
   stretched: a picture near the right shape is cut to fill, anything else sits whole over a blurred copy
