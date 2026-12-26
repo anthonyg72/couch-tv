@@ -8,6 +8,9 @@ Nothing new is stored: the value goes through the bridge's own clean_settings, t
 save goes through, and is refused if that drops it. Only the keys in GROUPS can be changed here.
 """
 import os
+import re
+import secrets
+import time
 
 from aiohttp import web
 
@@ -131,10 +134,114 @@ def defaults(home, settings):
     return d, notes
 
 
+BUILT_IN = [("night", "Night"), ("golden", "Golden hour"), ("water", "Waterline"), ("fog", "Fog"), ("dawn", "Rainforest dawn")]
+_MINE_ID = re.compile(r"[a-z0-9]{1,24}")
+_URL = re.compile(r"https?://\S+")
+
+
+def _photos(settings):
+    return [p for p in (settings.get("photos") or []) if isinstance(p, dict) and p.get("id") and (p.get("file") or p.get("url"))]
+
+
+def scenes(home, settings):
+    """The scenes that take turns, in order, as the TV home works them out (app.js sceneState): Home
+    settings' scene_order and scenes_off when set, else home.scenes from config.json with the other
+    built-in ones off. Your own scenes (home.my_scenes) and photos are on unless switched off."""
+    builtin = [i for i, _ in BUILT_IN]
+    names = dict(BUILT_IN)
+    mine = []
+    for m in (home or {}).get("my_scenes") or []:
+        mid = m.get("id") if isinstance(m, dict) else None
+        if isinstance(mid, str) and _MINE_ID.fullmatch(mid) and mid not in builtin + ["own", "mine"] + mine:
+            mine.append(mid)
+            names[mid] = (m.get("name") or "")[:40] if isinstance(m.get("name"), str) and m.get("name") else f"Your scene {len(mine)}"
+    photos = _photos(settings)
+    for n, p in enumerate(photos, 1):
+        names["p-" + p["id"]] = f"Your photo {n}"
+    ids = builtin + mine + ["p-" + p["id"] for p in photos]
+    if isinstance(settings.get("scene_order"), list):
+        order = [i for i in dict.fromkeys(settings["scene_order"]) if i in ids]
+        order += [i for i in ids if i not in order]
+        off = [i for i in (settings.get("scenes_off") or []) if i in ids]
+    else:
+        lib = builtin + mine
+        pick = [i for i in dict.fromkeys((home or {}).get("scenes") or []) if i in lib] or builtin
+        order = pick + [i for i in ids if i not in pick]
+        off = [i for i in builtin if i not in pick]
+    return [{"id": i, "label": names[i], "on": i not in off,
+             "kind": "photo" if i.startswith("p-") else "mine" if i in mine else "builtin"} for i in order]
+
+
 def _state():
     now = S.home_settings()["settings"]
     d, notes = defaults(S.config.HOME, now)
-    return {"groups": schema(), "values": {k: now[k] for k in KEYS if k in now}, "defaults": d, "notes": notes}
+    url = now["video_url"] if "video_url" in now else (S.config.HOME.get("video_url") or "")
+    return {"groups": schema(), "values": {k: now[k] for k in KEYS if k in now}, "defaults": d, "notes": notes,
+            "scenes": scenes(S.config.HOME, now),
+            "photos": [{"id": p["id"], **({"file": p["file"]} if p.get("file") else {"url": p["url"]})} for p in _photos(now)],
+            "max_photos": S.MAX_PHOTOS,
+            "video": {"url": url, "on": bool(url) and (now["video"] if isinstance(now.get("video"), bool) else True)}}
+
+
+def set_scenes(home, settings, order, off):
+    """settings with this scene order and these switched off; None if an id is unknown or none would be left on."""
+    have = [x["id"] for x in scenes(home, settings)]
+    if not isinstance(order, list) or not isinstance(off, list) or sorted(order) != sorted(have) or len(set(order)) != len(order):
+        return None
+    if any(i not in have for i in off) or len(set(off)) >= len(have):
+        return None
+    s = dict(settings)
+    s["scene_order"], s["scenes_off"] = list(order), list(dict.fromkeys(off))
+    return s
+
+
+def set_video(settings, url=None, on=None):
+    """settings with a new video link ("" takes it off) and/or the video switched on or off; None if refused."""
+    s = dict(settings)
+    if url is not None:
+        url = url.strip() if isinstance(url, str) else None
+        if url is None or (url and (not _URL.fullmatch(url) or len(url) > 2000)):
+            return None
+        s["video_url"] = url
+        s["video"] = bool(url)
+    if on is not None:
+        if not isinstance(on, bool):
+            return None
+        s["video"] = on
+    return s
+
+
+def add_photo_url(settings, url, limit):
+    url = url.strip() if isinstance(url, str) else ""
+    photos = _photos(settings)
+    if not _URL.fullmatch(url) or len(url) > 2000 or len(photos) >= limit:
+        return None
+    s = dict(settings)
+    s["photos"] = list(settings.get("photos") or []) + [{"id": format(int(time.time() * 1000), "x")[-8:] + secrets.token_hex(2), "url": url}]
+    return s
+
+
+async def _save(s, what):
+    if s is None:
+        raise S.ApiError(400, f"not a {what} the TV takes")
+    S._write_settings(S.clean_settings(s))
+    S.phonepage.phone_used(S._current.get())
+    return S.ok(**_state())
+
+
+async def h_scenes(request):
+    data = await S.body(request)
+    return await _save(set_scenes(S.config.HOME, S.home_settings()["settings"], data.get("order"), data.get("off")), "scene list")
+
+
+async def h_video(request):
+    data = await S.body(request)
+    return await _save(set_video(S.home_settings()["settings"], data.get("url"), data.get("on")), "video link")
+
+
+async def h_photo_url(request):
+    data = await S.body(request)
+    return await _save(add_photo_url(S.home_settings()["settings"], data.get("url"), S.MAX_PHOTOS), "photo address")
 
 
 async def h_page(request):
@@ -161,3 +268,6 @@ def routes(r):
     r.add_get("/look", h_page)
     r.add_get("/api/fork/look", h_get)
     r.add_post("/api/fork/look", h_set)
+    r.add_post("/api/fork/look/scenes", h_scenes)
+    r.add_post("/api/fork/look/video", h_video)
+    r.add_post("/api/fork/look/photo-url", h_photo_url)
