@@ -6676,12 +6676,35 @@
     var apps = $("apps-section") || $("grid").parentNode, el = document.documentElement;
     if (LOOP) { loopPanel(); return; }   // no banners in the Loop look; More apps scrolls by rows instead
     if (!NIGHT) { classicScroll(apps, el); return; }
+    if (DOCK_BANNERS && !expanded) { scrollDock(apps); return; }   // fork: one row, sideways
     var rows = DOCK_BANNERS && !expanded ? Math.ceil(gridEls.length / GRID_COLS) : 1;
     var row = rows > 1 && (zone === "grid" || zone === "gear" || zone === "appmenu") ? Math.floor(g / GRID_COLS) : 0;
     el.classList.toggle("dock-down", row > 0);
     if (rows <= 1) { apps.style.bottom = ""; apps.style.transform = ""; return; }
     apps.style.bottom = (2.875 - (rows - 1) * BANNER_ROW_REM) + "rem";
     apps.style.transform = "translateX(-50%) translateY(" + (-row * BANNER_ROW_REM) + "rem)";
+  }
+
+  // Fork (anthonyg72/couch-tv): the banner dock is one row. When it is wider than the screen it slides
+  // sideways just enough to keep the focused tile on screen, starting from its left end.
+  var dockShift = null;
+  function scrollDock(apps) {
+    var vw = innerWidth, W = apps.offsetWidth, m = vw / 120 * 4;   // 4rem edge
+    document.documentElement.classList.remove("dock-down");
+    apps.style.bottom = "";
+    if (!W || W <= vw - 2 * m) { dockShift = null; apps.style.transform = ""; return; }
+    var max = (W - vw) / 2 + m, min = -max;   // the strip's left end at the margin .. its right end at the margin
+    if (dockShift === null) dockShift = max;
+    var t = (zone === "grid" || zone === "gear" || zone === "appmenu") && gridEls[g];
+    if (t) {
+      // the tile's place along the dock (both boxes move together, so this holds mid-slide too)
+      var tr = t.getBoundingClientRect(), ar = apps.getBoundingClientRect();
+      var left = (vw - W) / 2 + dockShift + (tr.left - ar.left), tw = tr.width;
+      if (left < m) dockShift += m - left;
+      else if (left + tw > vw - m) dockShift -= left + tw - (vw - m);
+    }
+    dockShift = Math.max(min, Math.min(max, dockShift));
+    apps.style.transform = "translateX(calc(-50% + " + Math.round(dockShift) + "px))";
   }
 
   // Classic and OLED: eight tiles to a row, and only the first rows fit under the clock. When More apps
@@ -6813,7 +6836,8 @@
     if (NIGHT) {
       // the dock is as wide as what is in it; More apps uses all twelve columns
       // wide banner tiles: six to a row; the dock shows its first row and the rest wait below the screen
-      GRID_COLS = DOCK_BANNERS ? Math.max(1, Math.min(BANNER_COLS, gridItems.length))
+      // fork (anthonyg72/couch-tv): banners stay in one row that slides sideways (slideDock), not rows below
+      GRID_COLS = DOCK_BANNERS ? (expanded ? Math.max(1, Math.min(BANNER_COLS, gridItems.length)) : Math.max(1, gridItems.length))
         : expanded ? 12 : Math.max(1, Math.min(12, gridItems.length));
       // a design's dock can be a column, a grid or a wrapped row: the remote follows its shape (design.js)
       if (!expanded && typeof CouchDesign !== "undefined" && CouchDesign.on()) GRID_COLS = CouchDesign.cols(GRID_COLS, gridItems.length);
