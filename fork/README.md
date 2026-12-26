@@ -33,6 +33,9 @@ Settings, all optional, in `config.json`:
 }
 ```
 
+`players`: more packages Stremio may hand streams to (Stremio's Settings, Player). Vimu, VLC, mpv,
+MX Player and Just Player are already known; playback is checked in whichever one plays.
+
 `mode`: `always` (default: Stremio first for every film and show unless another app is named),
 `fallback` (only when no app on the TV has it) or `named` (only "on Stremio").
 
