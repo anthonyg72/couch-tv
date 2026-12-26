@@ -54,6 +54,7 @@ GROUPS = [
         ("shelf_follows_app", "Follows the app you're on", ON_OFF),
         ("input_tile", "Inputs tile first", ON_OFF),
         ("start_focus", "Home starts on", [("people", "People"), ("keep_watching", "Keep watching"), ("apps", "Apps")]),
+        ("fork_backdrop", "Background follows the card (Night)", ON_OFF),   # this fork's, tv-home/web/fork-home.js
     ]),
     ("Other", [
         ("nav_sound", "Click sound", [("system", "TV's own"), ("soft", "Soft"), ("off", "Off")]),
@@ -119,6 +120,7 @@ def defaults(home, settings):
         "shelf_follows_app": h.get("shelf_follows_app") is True,
         "input_tile": h.get("input_tile") is True,
         "start_focus": _pick(h.get("start_focus"), KEYS["start_focus"], "keep_watching"),
+        "fork_backdrop": False,
         "nav_sound": _pick(h.get("nav_sound"), KEYS["nav_sound"], "system"),
         "gear_menu": "short" if h.get("gear_menu") == "short" else "full",
     }
@@ -264,7 +266,33 @@ async def h_set(request):
     return S.ok(**_state())
 
 
+# Home settings keys only this fork's TV home reads. The bridge's clean_settings keeps only upstream's keys, so
+# it is wrapped once to let these through too (in the shape the TV writes them), or a TV's own save would drop them.
+FORK_KEYS = {"fork_backdrop": bool}
+
+
+def keep_fork_keys(clean):
+    if getattr(clean, "fork", False):
+        return clean
+
+    def wrapped(s):
+        out = clean(s)
+        if isinstance(s, dict):
+            for k, kind in FORK_KEYS.items():
+                if type(s.get(k)) is kind:
+                    out[k] = s[k]
+        return out
+    wrapped.fork = True
+    wrapped.__wrapped__ = clean
+    wrapped.__doc__ = clean.__doc__
+    return wrapped
+
+
 def routes(r):
+    S.clean_settings = keep_fork_keys(S.clean_settings)   # server.py calls it by its global name
+    import fork_art   # app pictures (bridge/fork_art.py), on the same page
+    fork_art.S = S
+    fork_art.routes(r)
     r.add_get("/look", h_page)
     r.add_get("/api/fork/look", h_get)
     r.add_post("/api/fork/look", h_set)

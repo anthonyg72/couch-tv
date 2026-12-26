@@ -8,12 +8,14 @@ sys.path.insert(0, os.path.join(ROOT, "bridge"))
 import server  # noqa: E402
 import fork_look  # noqa: E402
 
+CLEAN = fork_look.keep_fork_keys(server.clean_settings)   # as the running bridge has it (fork_look.routes)
+
 
 class LookLab(unittest.TestCase):
     def test_every_offered_value_is_kept_by_clean_settings(self):
         for key, values in fork_look.KEYS.items():
             for v in values:
-                out = fork_look.apply({}, key, v, server.clean_settings)
+                out = fork_look.apply({}, key, v, CLEAN)
                 self.assertIsNotNone(out, f"{key}={v!r} refused")
                 self.assertEqual(out[key], v)
 
@@ -78,10 +80,21 @@ class LookLab(unittest.TestCase):
         self.assertIsNone(fork_look.add_photo_url({}, "javascript:alert(1)", 50))
         self.assertIsNone(fork_look.add_photo_url(out, "https://x/b.jpg", 1))   # full
 
+    def test_fork_keys_survive_the_bridges_check(self):
+        upstream = getattr(server.clean_settings, "__wrapped__", server.clean_settings)
+        self.assertEqual(upstream({"fork_backdrop": True}), {})   # why the wrap is needed
+        self.assertEqual(CLEAN({"fork_backdrop": True, "look": "night"}), {"fork_backdrop": True, "look": "night"})
+        self.assertEqual(CLEAN({"fork_backdrop": "yes"}), {})   # only the shape the TV writes
+        self.assertIs(fork_look.keep_fork_keys(CLEAN), CLEAN)   # wrapped once, however often the routes are built
+        self.assertEqual(fork_look.apply({"look": "night"}, "fork_backdrop", True, CLEAN), {"look": "night", "fork_backdrop": True})
+        self.assertEqual(fork_look.apply({"fork_backdrop": True}, "fork_backdrop", None, CLEAN), {})
+
     def test_routes_are_before_the_remote_catch_all(self):
         paths = [r.resource.get_info().get("path") or r.resource.get_info().get("formatter")
                  for r in server.make_app().router.routes() if r.resource is not None]
         self.assertLess(paths.index("/look"), paths.index("/{path}"))
+        self.assertTrue(getattr(server.clean_settings, "fork", False), "the app's settings check keeps the fork's keys")
+        self.assertEqual(server.h_settings_set.__globals__["clean_settings"]({"fork_backdrop": False}), {"fork_backdrop": False})
 
 
 if __name__ == "__main__":

@@ -7026,6 +7026,7 @@
     setTimeout(announceFocus, 0);
     if (DOCK_MAC) setTimeout(magnify, 0);   // after this paint has put the focus class where it belongs
     saveFocusSoon();
+    if (window.ForkHome) ForkHome.focus(NIGHT && !LOOP && ST.fork_backdrop === true && (zone === "shelf" || zone === "shelfmenu") ? data.shows[s] || null : null);   // fork: fork-home.js
     followSync();   // the row follows the app tile the remote is on (home.shelf_follows_app)
     if (zone === "welcome") { renderWelcome(); return; }
     if (zone === "makeit") return;
