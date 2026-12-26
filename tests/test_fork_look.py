@@ -41,8 +41,9 @@ class LookLab(unittest.TestCase):
         self.assertEqual((d["look"], d["glass_amount"], d["start_focus"], d["moving_tiles"]), ("night", 3, "keep_watching", True))
 
     def test_defaults_follow_config_json(self):
-        d, notes = fork_look.defaults({"clock": "12h", "glass": "lite", "scene_seconds": 30, "lighter": False}, {})
+        d, notes = fork_look.defaults({"clock": "12h", "glass": "lite", "scene_seconds": 30, "lighter": False, "dock_banners": True}, {})
         self.assertEqual((d["clock"], d["glass"], d["scene_seconds"], d["lighter"], d["moving_tiles"]), ("12h", "lite", 30, False, False))
+        self.assertIs(d["dock_banners"], True)
         self.assertEqual(notes, {})
 
     def test_scenes_from_config_then_photos(self):
@@ -85,6 +86,7 @@ class LookLab(unittest.TestCase):
         self.assertEqual(upstream({"fork_backdrop": True}), {})   # why the wrap is needed
         self.assertEqual(CLEAN({"fork_backdrop": True, "look": "night"}), {"fork_backdrop": True, "look": "night"})
         self.assertEqual(CLEAN({"fork_backdrop": "yes"}), {})   # only the shape the TV writes
+        self.assertEqual(CLEAN({"dock_banners": False}), {"dock_banners": False})
         self.assertIs(fork_look.keep_fork_keys(CLEAN), CLEAN)   # wrapped once, however often the routes are built
         self.assertEqual(fork_look.apply({"look": "night"}, "fork_backdrop", True, CLEAN), {"look": "night", "fork_backdrop": True})
         self.assertEqual(fork_look.apply({"fork_backdrop": True}, "fork_backdrop", None, CLEAN), {})
