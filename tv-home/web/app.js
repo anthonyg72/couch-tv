@@ -457,7 +457,7 @@
   // home.hide_packages, and added to this list in readConfig().
   var HIDDEN = [
     "com.google.android.apps.tv.launcherx", "com.google.android.tvlauncher", "app.couchtv.launcher",
-    "com.limelight", "com.google.android.play.games", "com.google.android.videos"
+    "com.limelight"   // this fork: Play Games and Google TV are not hidden, so More apps lists every installed app
   ];
   var GRID_COLS = 12, GRID_MAX = 24;
   var INPUT_TILE = false;

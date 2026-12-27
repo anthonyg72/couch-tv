@@ -47,6 +47,8 @@ The home's look:
   switch is on (Home setting `fork_backdrop`, which `fork_look.py` lets through `clean_settings`).
 - **Night banner dock** (`home.dock_banners`): one row that slides sideways with the focus instead of
   wrapping onto a second row (`tv-home/web/app.js`, `scrollDock`).
+- **More apps lists every installed app**: upstream hides Google Play Games and Google TV everywhere
+  (`HIDDEN` in `tv-home/web/app.js`); this fork keeps only the home screens and Moonlight out.
 - **Home key on Google TVs**: the TV app's `FireWatch.kt` catches Home on Google-made TVs too (see TV
   app builds below).
 
@@ -57,7 +59,7 @@ Stremio's included, join Keep watching; the newer card wins).
 Upstream files touched, kept to a few marked lines so a sync rarely conflicts: `bridge/apps.py` (adds
 the apps), `bridge/server.py` (wires `custom_apps` and `fork_look`, calls `custom_apps` at the top of
 `play()`, adds the Look lab routes), `tv-home/web/app.js` (the banner dock row, one `ForkHome.focus`
-line in `paintFocus`), `tv-home/web/index.html` (loads `fork-home.js`), and the TV app's `FireWatch.kt`
+line in `paintFocus`, the `HIDDEN` list), `tv-home/web/index.html` (loads `fork-home.js`), and the TV app's `FireWatch.kt`
 with its test.
 
 Settings, all optional, in `config.json`:
