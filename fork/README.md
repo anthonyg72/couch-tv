@@ -47,6 +47,13 @@ The home's look:
   switch is on (Home setting `fork_backdrop`, which `fork_look.py` lets through `clean_settings`).
 - **Night banner dock** (`home.dock_banners`): one row that slides sideways with the focus instead of
   wrapping onto a second row (`tv-home/web/app.js`, `scrollDock`).
+- **Speed** (`tv-home/web/fork-home.js`, measured on the Streamer): endless animations (the waveform
+  behind the dock, the scrolling Now playing title and its equaliser, the focused tile's sway) kept 2 of
+  the TV's 4 cores busy at idle and made every frame late (93 ms). They are off, any other endless one
+  freezes after 4 s without a key, and the background-follows-card layer uses no CSS filters. With Lighter
+  home on (this household's setting) idle is about 5% and a press draws in about 12 ms.
+- **Now playing that is not playing** (`bridge/fork_music.py`): Vimu leaves its session PLAYING after
+  you go home. A "playing" card is dropped once `dumpsys audio` shows no player started on two reads in a row.
 - **More apps lists every installed app**: upstream hides Google Play Games and Google TV everywhere
   (`HIDDEN` in `tv-home/web/app.js`); this fork keeps only the home screens and Moonlight out.
 - **Home key on Google TVs**: the TV app's `FireWatch.kt` catches Home on Google-made TVs too (see TV

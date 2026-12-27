@@ -5,17 +5,43 @@
 // The show's picture fades in over the scene (its clock too) and under the scrim, the rows and the top bar,
 // darkened toward the bottom so the cards stay readable; it fades out when the focus leaves the row. A short
 // pause first, so running along the row does not load every picture on the way.
+//
+// Also this fork's speed rules (measured on a Google TV Streamer, 26 Dec 2026): an endless animation makes
+// the TV draw a new frame 60 times a second, and with the home's full-screen layers that kept 2 of its 4
+// cores busy with nobody touching it, and every key press waited behind those frames (93 ms a frame, all of
+// them late). With none running, the home sits at about 5% and a press draws in about 12 ms. So the endless
+// ones that show on the home are off (the waveform behind the dock, the scrolling Now playing title, its
+// equaliser, the focused tile's sway and glint, Classic's drifting photo), and any other endless animation
+// is frozen after 4 s without a key press. Moving an app (its wiggle) is never frozen.
+(function () {
+  var css = ".amb-wave{display:none!important}" +
+    ".np-title-track,.np-title-track *{animation:none!important;transform:none!important}" +
+    ".np-eq i,.tile.focus .face,.tile.focus .face::after,.bg img.on{animation:none!important}" +
+    "html.fork-still *:not(.lifted):not(.lifted *),html.fork-still *::before,html.fork-still *::after{animation-play-state:paused!important}";
+  var el = document.createElement("style");
+  el.textContent = css;
+  (document.head || document.documentElement).appendChild(el);
+  var still = 0, root = document.documentElement;
+  function wake() {
+    if (still) clearTimeout(still);
+    root.classList.remove("fork-still");
+    still = setTimeout(function () { root.classList.add("fork-still"); }, 4000);
+  }
+  ["keydown", "keyup", "pointerdown"].forEach(function (t) { window.addEventListener(t, wake, true); });
+  wake();
+})();
+
 (function () {
   var layer = null, imgs = [], cur = 0, shown = "", timer = 0, ticket = 0;
 
   function style() {
     var css = ".fork-backdrop{position:fixed;top:0;right:0;bottom:0;left:0;pointer-events:none;opacity:0;transition:opacity .45s ease}" +
       ".fork-backdrop.on{opacity:1}" +
-      ".fork-backdrop img{position:absolute;top:0;left:0;width:100%;height:100%;object-fit:cover;opacity:0;transition:opacity .6s ease;filter:brightness(.62)}" +
+      ".fork-backdrop img{position:absolute;top:0;left:0;width:100%;height:100%;object-fit:cover;opacity:0;transition:opacity .4s ease}" +
       ".fork-backdrop img.on{opacity:1}" +
-      ".fork-backdrop img.portrait{filter:blur(2.5rem) brightness(.5);transform:scale(1.15)}" +
+      // darkened by a layer over it, not a CSS filter: a filter on a full-screen picture is redrawn on every frame of a fade
       ".fork-backdrop::after{content:'';position:absolute;top:0;right:0;bottom:0;left:0;" +
-      "background:linear-gradient(to top,rgba(0,0,0,.82) 0%,rgba(0,0,0,.35) 45%,rgba(0,0,0,.15) 70%,rgba(0,0,0,.4) 100%)}" +
+      "background:linear-gradient(to top,rgba(0,0,0,.9) 0%,rgba(0,0,0,.6) 45%,rgba(0,0,0,.45) 70%,rgba(0,0,0,.6) 100%)}" +
       "@media (prefers-reduced-motion: reduce){.fork-backdrop,.fork-backdrop img{transition:none}}";
     var el = document.createElement("style");
     el.textContent = css;
@@ -47,14 +73,14 @@
     if (layer) layer.classList.remove("on");
   }
 
-  // The widest picture the card has: a TMDB backdrop at 1280 rather than the row's smaller copy.
+  // The card's wide picture: a TMDB backdrop at 1280 rather than the row's smaller copy. A card with only a
+  // tall poster keeps the scene (a poster blown up to the screen needs a blur, too slow to draw on this TV).
   function pictureOf(card) {
     if (!card) return null;
-    var u = card.backdrop || "", portrait = false;
-    if (!u && card.poster) { u = card.poster; portrait = true; }
+    var u = card.backdrop || "";
     if (typeof u !== "string" || !u) return null;
     u = u.replace(/\/t\/p\/w(300|342|500|780)\//, "/t/p/w1280/");
-    return { url: u, portrait: portrait };
+    return { url: u, portrait: false };
   }
 
   function show(pic) {
@@ -69,7 +95,6 @@
         ensure();
         var next = imgs[cur = 1 - cur], prev = imgs[1 - cur];
         next.src = pic.url;
-        next.classList.toggle("portrait", pic.portrait);
         next.classList.add("on");
         prev.classList.remove("on");
         layer.classList.add("on");

@@ -293,6 +293,9 @@ def keep_fork_keys(clean):
 
 def routes(r):
     S.clean_settings = keep_fork_keys(S.clean_settings)   # server.py calls it by its global name
+    import fork_music   # a PLAYING session with no sound on the TV is not playing (bridge/fork_music.py)
+    fork_music.S = S
+    S.music_now = fork_music.wrap(S.music_now)   # h_music calls it by its global name
     import fork_art   # app pictures (bridge/fork_art.py), on the same page
     fork_art.S = S
     fork_art.routes(r)
