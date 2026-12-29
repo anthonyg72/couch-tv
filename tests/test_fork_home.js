@@ -36,6 +36,30 @@ assert(/fork-still \*:not\(\.lifted\)/.test(speed), 'an app being moved keeps it
 assert(typeof listeners.keydown === 'function' && typeof listeners.keyup === 'function', 'a key wakes the animations');
 assert(!classes.has('fork-still'), 'not frozen straight after a key');
 
+// after a deploy: it asks the bridge's commit with no key, and reloads only once it changed and the remote rests
+(function () {
+  const asked = [], timers = [];
+  let reloaded = 0, rev = 'aaa1111';
+  const sb = { window: { addEventListener: () => {}, fetch: (u, o) => { asked.push([u, o]); return Promise.resolve({ ok: true, json: () => ({ rev }) }); } },
+    location: { protocol: 'http:', reload: () => { reloaded++; } }, setTimeout: () => 0, clearTimeout: () => {},
+    setInterval: (f, ms) => { timers.push([f, ms]); }, Date: { now: () => sb.now }, now: 0, Promise,
+    document: { visibilityState: 'visible', addEventListener: () => {}, createElement: () => ({}), head: { appendChild: () => {} },
+      documentElement: { classList: { add: () => {}, remove: () => {} } } } };
+  sb.fetch = sb.window.fetch;
+  vm.runInNewContext(fs.readFileSync(path.join(web, 'fork-home.js'), 'utf8'), sb);
+  assert.strictEqual(asked[0][0], '/api/fork/version');
+  assert.strictEqual(asked[0][1].credentials, 'omit', 'no key or cookie with it');
+  return Promise.resolve().then(() => Promise.resolve()).then(() => {
+    const slow = timers.find((t) => t[1] === 5 * 60000)[0], quick = timers.find((t) => t[1] === 15000)[0];
+    sb.now = 10 * 60000; quick(); assert.strictEqual(reloaded, 0, 'same commit: no reload');
+    rev = 'bbb2222'; slow();
+    return Promise.resolve().then(() => Promise.resolve()).then(() => {
+      sb.now += 1; quick(); assert.strictEqual(reloaded, 1, 'a new commit reloads once the remote has rested');
+      console.log('fork home reload tests passed.');
+    });
+  });
+})().catch((e) => { console.error(e); process.exit(1); });
+
 // app.js: the hook is at the top of paintFocus (before Home settings and the other screens return early,
 // so they hide it), only in the Night look (not Loop), only with the switch on, only on the Keep watching row
 const app = fs.readFileSync(path.join(web, 'app.js'), 'utf8');

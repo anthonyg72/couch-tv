@@ -8,7 +8,11 @@
 # Exit 2: the rebase hit a conflict; nothing was pushed for custom, the conflicting files are listed.
 # Exit 3: the privacy scan found something after the rebase; nothing was pushed for custom.
 # Exit 1: anything else (network, a main that is not a copy of upstream, ...).
+# Exit 4: synced, but the server was not updated (fork/auto-deploy.sh says why; it may have put the old one back).
 # Lines starting with NOTE: are worth passing on even on exit 0.
+#
+# After a clean sync, fork/auto-deploy.sh (as it is in origin/custom) puts origin/custom on the server with its
+# checks, unless SKIP_DEPLOY=1.
 
 # Run from a temp copy, so a rebase that changes this file cannot change it under bash.
 if [ -z "${FORK_SYNC_COPY:-}" ]; then
@@ -25,6 +29,18 @@ export PATH="$HOME/.local/bin:$PATH"   # gitleaks
 cd "$REPO" || { echo "no repo at $REPO"; exit 1; }
 
 fail() { echo "FAILED: $*"; exit 1; }
+
+# The server gets origin/custom (fork/auto-deploy.sh as committed there), then this script ends.
+deploy_and_exit() {
+  [ "${SKIP_DEPLOY:-}" = 1 ] && exit 0
+  local d; d=$(mktemp)
+  git show origin/custom:fork/auto-deploy.sh > "$d" 2>/dev/null || { rm -f "$d"; echo "NOTE: origin/custom has no fork/auto-deploy.sh; the server was not updated."; exit 0; }
+  FORK_DEPLOY_COPY=1 REPO="$REPO" bash "$d" origin/custom
+  local rc=$?
+  rm -f "$d"
+  [ $rc -eq 0 ] && exit 0
+  exit 4
+}
 
 # Path of the worktree that has branch $1 checked out, if any.
 checked_out_at() {
@@ -70,7 +86,7 @@ old_custom=$(git rev-parse origin/custom)
 if git merge-base --is-ancestor "$new_main" "$old_custom"; then
   echo "custom: already on top of main"
   move_local custom "$old_custom" "$old_custom"
-  exit 0
+  deploy_and_exit
 fi
 
 tmp=$(mktemp -d)
@@ -101,4 +117,4 @@ git push -q --force-with-lease="custom:$old_custom" origin "$new_custom:refs/hea
 git fetch -q origin
 echo "custom: rebased, $(git rev-list --count "$new_main..$new_custom") fork commits on top of main"
 move_local custom "$new_custom" "$old_custom"
-exit 0
+deploy_and_exit

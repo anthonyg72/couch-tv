@@ -27,6 +27,9 @@ if ! git diff --quiet HEAD; then
 fi
 
 git archive --format=tar HEAD | ssh "$HOST" "rm -rf $SRC && mkdir -p $SRC && tar -x -C $SRC"
+# the commit, inside the image too: /api/fork/version answers it, the TV home reloads when it changes, and
+# fork/auto-deploy.sh skips a commit the server already runs
+git rev-parse HEAD | ssh "$HOST" "cat > $SRC/.fork-rev"
 
 ssh "$HOST" bash -s <<REMOTE
 set -euo pipefail

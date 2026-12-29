@@ -91,10 +91,27 @@ class LookLab(unittest.TestCase):
         self.assertEqual(fork_look.apply({"look": "night"}, "fork_backdrop", True, CLEAN), {"look": "night", "fork_backdrop": True})
         self.assertEqual(fork_look.apply({"fork_backdrop": True}, "fork_backdrop", None, CLEAN), {})
 
+    def test_deployed_rev(self):
+        import tempfile
+        from unittest.mock import patch
+        with tempfile.NamedTemporaryFile("w", delete=False) as f:
+            f.write("ab030785c0ffee\n")
+        with patch.object(fork_look, "REV_FILE", f.name):
+            self.assertEqual(fork_look.deployed_rev(), "ab030785c0ffee")
+        with open(f.name, "w") as g:
+            g.write("<script>")
+        with patch.object(fork_look, "REV_FILE", f.name):
+            self.assertEqual(fork_look.deployed_rev(), "")   # only a commit id
+        with patch.object(fork_look, "REV_FILE", f.name + ".gone"):
+            self.assertEqual(fork_look.deployed_rev(), "")
+        os.remove(f.name)
+
     def test_routes_are_before_the_remote_catch_all(self):
         paths = [r.resource.get_info().get("path") or r.resource.get_info().get("formatter")
                  for r in server.make_app().router.routes() if r.resource is not None]
         self.assertLess(paths.index("/look"), paths.index("/{path}"))
+        self.assertLess(paths.index("/api/fork/version"), paths.index("/{path}"))
+        self.assertIn("/api/fork/version", server.OPEN_PATHS)   # the TV home asks it with no key
         self.assertTrue(getattr(server.clean_settings, "fork", False), "the app's settings check keeps the fork's keys")
         self.assertEqual(server.h_settings_set.__globals__["clean_settings"]({"fork_backdrop": False}), {"fork_backdrop": False})
 

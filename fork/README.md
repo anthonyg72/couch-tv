@@ -106,6 +106,18 @@ The privacy denylist lives outside the repo at `~/.config/couch-tv/denylist.txt`
 scan always reports upstream's own test fixtures (example IPs and emails), so scan with
 `--no-history` and the denylist.
 
+## Deploys
+
+`fork/sync-upstream.sh` ends with `fork/auto-deploy.sh` (as committed in origin/custom), so every daily sync
+also updates the server: it skips a commit the server already runs (`.fork-rev`, written by `fork/deploy.sh`),
+runs the fork's tests in a throwaway worktree (a failure deploys nothing), deploys, checks the bridge and its
+fork routes answer (or deploys the previous commit back), and then the TV: asleep, the home app is stopped so
+it starts on the new page; on the home screen, it restarts and must be quiet at idle (a NOTE if not); an app in
+front is left alone, and the home reloads itself later (`/api/fork/version`, `fork-home.js`). NOTE lines also
+say when upstream changed the TV app (a rebuild by hand, below) or added endless animations. The TV's address
+is in `~/.config/couch-tv/fork.env` (`TV_ADB=<address>:5555`), never in the repo. `SKIP_DEPLOY=1` turns it off;
+`fork/auto-deploy.sh [commit]` runs it by hand.
+
 ## TV app builds
 
 The TV runs a self-built home app, because this fork changes it: `FireWatch.kt` catches the Home key

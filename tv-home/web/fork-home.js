@@ -31,6 +31,33 @@
   wake();
 })();
 
+// After a deploy (fork/auto-deploy.sh) the home reloads itself, so it never keeps an old page until the TV
+// restarts: it asks the bridge for its commit (/api/fork/version, no key) every 5 minutes and when it comes
+// back on screen, and once that changed it reloads the next time it is on screen and the remote has been
+// left alone for a minute (never mid-press, never while an app is in front).
+(function () {
+  if (!window.fetch || !/^https?:$/.test(location.protocol)) return;
+  var base = null, pending = false, lastKey = Date.now();
+  ["keydown", "keyup", "pointerdown"].forEach(function (t) { window.addEventListener(t, function () { lastKey = Date.now(); }, true); });
+  function ask() {
+    fetch("/api/fork/version", { cache: "no-store", credentials: "omit" })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (j) {
+        var rev = j && typeof j.rev === "string" ? j.rev : "";
+        if (!rev) return;
+        if (base === null) base = rev;
+        else if (rev !== base) pending = true;
+      }, function () {});
+  }
+  function maybeReload() {
+    if (pending && document.visibilityState === "visible" && Date.now() - lastKey > 60000) location.reload();
+  }
+  ask();
+  setInterval(function () { ask(); maybeReload(); }, 5 * 60000);
+  setInterval(maybeReload, 15000);
+  document.addEventListener("visibilitychange", function () { if (document.visibilityState === "visible") ask(); });
+})();
+
 (function () {
   var layer = null, imgs = [], cur = 0, shown = "", timer = 0, ticket = 0;
 

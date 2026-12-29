@@ -291,11 +291,31 @@ def keep_fork_keys(clean):
     return wrapped
 
 
+REV_FILE = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), ".fork-rev")
+
+
+def deployed_rev():
+    """The commit fork/deploy.sh put on this server ("" when run some other way)."""
+    try:
+        with open(REV_FILE) as f:
+            rev = f.read().strip()
+        return rev if re.fullmatch(r"[0-9a-f]{7,40}", rev) else ""
+    except OSError:
+        return ""
+
+
+async def h_version(request):
+    """What the TV home compares to reload itself after a deploy (tv-home/web/fork-home.js)."""
+    return web.json_response({"ok": True, "rev": deployed_rev()}, headers={"Cache-Control": "no-store"})
+
+
 def routes(r):
     S.clean_settings = keep_fork_keys(S.clean_settings)   # server.py calls it by its global name
     import fork_music   # a PLAYING session with no sound on the TV is not playing (bridge/fork_music.py)
     fork_music.S = S
     S.music_now = fork_music.wrap(S.music_now)   # h_music calls it by its global name
+    S.OPEN_PATHS.add("/api/fork/version")   # the commit only (a public repo): the TV home asks it with no key
+    r.add_get("/api/fork/version", h_version)
     import fork_art   # app pictures (bridge/fork_art.py), on the same page
     fork_art.S = S
     fork_art.routes(r)
