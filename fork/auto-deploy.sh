@@ -84,8 +84,11 @@ echo "deploy: the server runs $short now${n:+, was ${was:0:8}$n}"
 
 # what changed that a person should know
 if [ -n "$was" ]; then
-  git diff --quiet "$was" "$rev" -- tv-home/android \
-    || echo "NOTE: upstream changed the TV app (tv-home/android); it needs a rebuild and reinstall by hand (fork/README.md, TV app builds)."
+  if ! git diff --quiet "$was" "$rev" -- tv-home/android; then
+    # The subjects let a reader tell a change for this TV from one for another (many are Fire TV only).
+    why=$(git log --cherry-pick --right-only --no-merges --format='%s' "$was...$rev" -- tv-home/android | head -5 | paste -sd '|')
+    echo "NOTE: upstream changed the TV app (tv-home/android); it needs a rebuild and reinstall by hand (fork/README.md, TV app builds), unless none of it is for a Google TV. Changes: ${why:-?}"
+  fi
   added=$(git diff "$was" "$rev" -- tv-home/web | grep -E '^\+[^+].*infinite' | grep -v 'iteration-count: *1' | head -5)
   [ -n "$added" ] && echo "NOTE: upstream added endless animations to the home; they freeze after 4 s idle but run while the remote is used. Lines: $(echo "$added" | sed 's/^+ *//' | cut -c1-90 | paste -sd '|')"
 fi
