@@ -78,7 +78,8 @@ if ! dep=$(cd "$wt" && bash fork/deploy.sh 2>&1) || ! fork_ok; then
   exit 4
 fi
 n=""
-[ -n "$was" ] && n=" ($(git rev-list --count "$was..$rev" 2>/dev/null || echo "?") commits)"
+# A rebase rewrites the fork's own commits: --cherry-pick leaves out those whose change is unchanged.
+[ -n "$was" ] && n=" ($(git rev-list --count --cherry-pick --right-only --no-merges "$was...$rev" 2>/dev/null || echo "?") new commits)"
 echo "deploy: the server runs $short now${n:+, was ${was:0:8}$n}"
 
 # what changed that a person should know
